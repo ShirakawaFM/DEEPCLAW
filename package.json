@@ -1,7 +1,7 @@
 {
   "name": "dsh-connect-autoclaw",
-  "displayName": "DSH Connect AutoClaw",
-  "description": "DSH 插件：把本机登录的 AutoClaw（智谱 GLM）接入为 LLM provider，附账户积分状态条",
+  "displayName": "DEEPCLAW",
+  "description": "DEEPCLAW：把本机登录的 AutoClaw（智谱 GLM）接入为 LLM provider，附账户积分状态条。dsh-connect-autoclaw 的 Windows 移植版",
   "version": "0.3.0",
   "license": "MIT",
   "type": "module",

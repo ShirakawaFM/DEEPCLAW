@@ -1,18 +1,18 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="dsh-connect-autoclaw：把本机已登录的 AutoClaw2 接进 DeepSeek Harness 的模型下拉" width="100%" />
+<img src="assets/banner.svg" alt="DEEPCLAW：把本机已登录的 AutoClaw2 接进 DeepSeek Harness 的模型下拉" width="100%" />
 
-**把本机已登录的 AutoClaw2，变成 DeepSeek Harness 模型下拉里的一组模型。**
+**DEEPCLAW —— 把本机已登录的 AutoClaw2，变成 DeepSeek Harness 模型下拉里的一组模型。**
 
-Windows 桌面端 · 零配置 · token 只在宿主进程解密 · 附积分状态条
+[dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw) 的 Windows 移植版 · 零配置 · token 只在宿主进程解密 · 附积分状态条
 
-[![Version](https://img.shields.io/badge/version-0.3.0--win-5EEAD4?style=flat-square)](https://github.com/ShirakawaFM/dsh-connect-autoclaw/releases)
+[![Version](https://img.shields.io/badge/version-0.3.0--win.2-5EEAD4?style=flat-square)](https://github.com/ShirakawaFM/DEEPCLAW/releases)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE)
 [![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
 [![AutoClaw2](https://img.shields.io/badge/AutoClaw2-%E5%B7%B2%E7%99%BB%E5%BD%95-ffd66e?style=flat-square)](https://autoglm.aminer.cn/)
 [![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
 [![Upstream](https://img.shields.io/badge/upstream-Lumi--dev--i-8b5cf6?style=flat-square)](https://github.com/Lumi-dev-i/dsh-connect-autoclaw)
-[![Stars](https://img.shields.io/github/stars/ShirakawaFM/dsh-connect-autoclaw?style=social&label=Stars)](https://github.com/ShirakawaFM/dsh-connect-autoclaw/stargazers)
+[![Stars](https://img.shields.io/github/stars/ShirakawaFM/DEEPCLAW?style=social&label=Stars)](https://github.com/ShirakawaFM/DEEPCLAW/stargazers)
 
 作者：**ShirakawaFM / 白川方明** · 上游：**Lumi-dev-i / miumiu**
 
@@ -29,6 +29,7 @@ Windows 桌面端 · 零配置 · token 只在宿主进程解密 · 附积分状
 ## 目录
 
 - [项目简介](#项目简介)
+- [与上游的差异](#与上游的差异)
 - [为什么不是 dsh-autoclaw-bridge](#为什么不是-dsh-autoclaw-bridge)
 - [功能特性](#功能特性)
 - [模型一览](#模型一览)
@@ -50,18 +51,43 @@ Windows 桌面端 · 零配置 · token 只在宿主进程解密 · 附积分状
 
 AutoClaw2（智谱 GLM 桌面 Agent）登录之后，本机其实已经有一个随时可用的模型网关：一个短期的 access token、一组带上下文窗口标注的模型目录、一条 OpenAI 兼容的 SSE 通道。对 DeepSeek Harness 的用户来说，缺的只是把它们翻译成 DSH 的 provider 契约。
 
-Lumi-dev-i 的 [dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw) 干的就是这件事：**直接读 AutoClaw2 落盘的加密凭据，解出 token，签名调网关**，做成模型下拉里的一组模型，再附赠一枚积分状态条。整个插件零运行时依赖，装上即用。
+**DEEPCLAW 是 [dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw) 的 Windows 移植版**，不是新写的轮子：上游把「直接读 AutoClaw2 落盘的加密凭据、解出 token、签名调网关」这条完整链路做成了零依赖的 DSH 插件，DEEPCLAW 保留它的全部架构，只把 macOS 专属的凭证层换成了 Windows 实现。在上面的链路上，我用真实网关验证过：凭证解出、对话流式返回、usage 统计齐活，宿主状态路由能拿到打码手机号和积分余额。
 
-但它原版只写了 macOS 的凭证层：用 `security` 命令读钥匙串、从 `~/Library/Application Support` 找账号目录、用 PlistBuddy 读版本号。Windows 上这三样一样都不存在，装上后第一步解密就会失败。
+一个命名说明：**DEEPCLAW 是这个项目的名字**；插件的内部 id（package name、bundle id、状态路由路径）保持上游的 `dsh-connect-autoclaw` 不变——DSH 用 package name 做装载契约，改名意味着已装用户必须重装，不值得。模型下拉里的分组名也仍叫 **AutoClaw**，因为那组模型本来就属于 AutoClaw。
 
-本仓库把它移植到了 Windows。改动集中在 `src/credentials.js`（及其构建产物 `lib/credentials.js`），其余代码原样保留：
+## 与上游的差异
 
-- 账号目录从 `%APPDATA%\Roaming\AutoClaw-official\accounts\<账号 key>` 定位；
-- 解密密钥改为 Chromium OSCrypt 方案：`Local State` 里的 `os_crypt.encrypted_key`（`DPAPI` 前缀）交给 Windows DPAPI 解出 32 字节 masterKey；
-- 密文从 `v10` 前缀 + AES-128-CBC 改为 `v10` 前缀 + 12 字节 nonce + AES-256-GCM 密文 + 16 字节 auth tag；
-- 版本号从 PlistBuddy 改为读 `F:\GLM\AutoClaw2\resources\app\package.json`（找不到时退回 `2.6.0`）。
+完整、诚实的差异清单。除此之外的代码与上游 v0.3.0 逐行一致。
 
-在上面的链路上，我用真实网关验证过：凭证解出、对话流式返回、usage 统计齐活，宿主状态路由能拿到打码手机号和积分余额。
+### 改了什么
+
+| # | 文件 / 行为 | 上游 v0.3.0（macOS） | 本仓库（Windows） |
+| --- | --- | --- | --- |
+| 1 | **账号目录定位** | `~/Library/Application Support/AutoClaw*/accounts` | `%APPDATA%\Roaming\AutoClaw-official\accounts`（自动扫描 `AutoClaw*` 目录族） |
+| 2 | **解密主密钥来源** | 钥匙串：`security find-generic-password -s "AutoClaw Safe Storage"` | `Local State → os_crypt.encrypted_key`（剥 `DPAPI` 前缀）→ Windows DPAPI `CryptUnprotectData` → 32 字节 masterKey |
+| 3 | **密钥派生** | `pbkdf2Sync(password, "saltysalt", 1003, 16, "sha1")` | 无派生，DPAPI 解出的即是 32 字节 AES-256 key |
+| 4 | **对称解密** | AES-128-CBC，IV = 16 个空格 | AES-256-GCM，12 字节 nonce + 16 字节 auth tag |
+| 5 | **密文布局** | `"v10" + AES-128-CBC 密文` | `"v10" + 12B nonce + AES-256-GCM 密文 + 16B tag`（与 Chromium OSCrypt 的 Windows 方案一致） |
+| 6 | **版本号读取** | PlistBuddy 读 `Info.plist`，兜底 `2.4.2` | 读 AutoClaw2 的 `resources\app\package.json`，兜底 `2.6.0` |
+| 7 | **积分接口 `X-Tm` 头** | 硬编码 `"mac"` | 平台感知：win32 → `"win"`（gateway.js 原本就是平台感知的，这里对齐） |
+| 8 | **平台判定** | 无分支，纯 mac 实现 | `src/credentials.js` 内按 `process.platform` 分支，mac 逻辑原样保留 |
+
+### 新增了什么
+
+| 文件 | 说明 |
+| --- | --- |
+| `assets/banner.svg` | 项目 banner（本 README 顶部） |
+| `README.md` | 全文重写：Windows 安装路径、与上游的差异清单、与 dsh-autoclaw-bridge 的选型对比 |
+
+### 什么没动
+
+- `gateway.js`（网关签名头、SSE 解析）、`translate.js`（DSH ⇄ OpenAI 翻译）、`catalog.js`（模型目录）、`client.js`（积分状态条）、`index.js`（LlmAdapter 与路由注册）——**逐行与上游一致**；
+- `cordis.patch.yml`、插件内部 id、状态路由路径 `/plugins/dsh-connect-autoclaw/status`——保持不变，已装用户的 profile 无需任何迁移；
+- `LICENSE`（MIT，上游版权保留）、`.github` 下 CI / Release 工作流（build 与语法检查是平台无关的，照常工作）。
+
+### 一个诚实的说明
+
+`credentials.js` 在 Windows 上解一次 DPAPI 主密钥需要 spawn 系统自带的 `powershell.exe`（`CryptUnprotectData` 藏在 .NET 的 `ProtectedData` 里）。主密钥在进程内缓存，每个 DSH 进程只解一次；除此之外的解密全部是 Node 内置 crypto 的纯内存操作。
 
 ## 为什么不是 dsh-autoclaw-bridge
 
@@ -109,7 +135,7 @@ Lumi-dev-i 的 [dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-
 
 ### 环境要求
 
-- **Windows 10 / 11**（macOS 请直接用上游 Lumi-dev-i 版本，或本仓库的 mac 分支逻辑也能跑）
+- **Windows 10 / 11**（macOS 请直接用上游 Lumi-dev-i 版本，或本仓库保留的 mac 凭证逻辑也能跑）
 - 本机已安装 **AutoClaw2 且已登录**（存在 `%APPDATA%\Roaming\AutoClaw-official\accounts\<key>\account-credentials.enc`）
 - **DeepSeek Harness 0.2.x**（依赖 `@deepseek-ai/dsh-llm` 的 `LlmAdapter` 契约，DSH 自带）
 - Windows PowerShell 5.1（系统自带，仅用于调 DPAPI 解一次主密钥，结果在进程内缓存）
@@ -117,22 +143,18 @@ Lumi-dev-i 的 [dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-
 ### 方式一：DSH 插件管理器（推荐）
 
 ```powershell
-git clone https://github.com/ShirakawaFM/dsh-connect-autoclaw.git
+git clone https://github.com/ShirakawaFM/DEEPCLAW.git dsh-connect-autoclaw
 cd dsh-connect-autoclaw
 node scripts/build.mjs   # src/ → lib/；仓库里已包含构建产物，可跳过
 ```
 
+> 目录名保持 `dsh-connect-autoclaw` 即可，DSH 认的是 package name，不是目录名。
+
 然后打开 DSH 的 **设置 → 插件 → 添加插件**，选择克隆出来的目录并启用，按提示重启 DSH。
 
-### 方式二：手动放进 profile
+### 方式二：从 Release 包安装
 
-```powershell
-# 把整个目录放进（或链接到）profile 的 node_modules，
-# 并确认 profile 的 package.json 里：
-#   "dsh.profile.bundles": [..., "dsh-connect-autoclaw"]
-#   "dependencies": { "dsh-connect-autoclaw": "file:./node_modules/dsh-connect-autoclaw" }
-# 然后重启 DeepSeek Harness
-```
+从 [Releases](https://github.com/ShirakawaFM/DEEPCLAW/releases) 下载 `dsh-connect-autoclaw-0.3.0.tgz`，解包到 profile 的 `node_modules/dsh-connect-autoclaw`，并在 profile 的 `package.json` 里确认 `dsh.profile.bundles` 含 `dsh-connect-autoclaw`，重启 DSH。
 
 ### 验证
 
@@ -170,21 +192,19 @@ DSH agent loop
 
 ## Windows 凭证层移植细节
 
-上游 `credentials.js` 的 macOS 逻辑与本仓库的 Windows 逻辑对照：
+上游 `credentials.js` 的 macOS 逻辑与本仓库的 Windows 逻辑对照（完整差异清单见[与上游的差异](#与上游的差异)）：
 
 | | macOS（上游） | Windows（本仓库） |
 | --- | --- | --- |
-| 账号目录 | `~/Library/Application Support/AutoClaw*/accounts` | `%APPDATA%\Roaming\AutoClaw-official\accounts` |
-| 主密钥来源 | 钥匙串 `security find-generic-password -s "AutoClaw Safe Storage"` | `Local State` → `os_crypt.encrypted_key` → DPAPI `CryptUnprotectData` |
-| 派生方式 | `pbkdf2Sync(password, "saltysalt", 1003, 16, "sha1")` | 直接使用 DPAPI 解出的 32 字节 key，无派生 |
+| 主密钥来源 | 钥匙串 `"AutoClaw Safe Storage"` 条目 | `Local State → os_crypt.encrypted_key` → DPAPI |
+| 派生方式 | PBKDF2(saltysalt, 1003, sha1) → 16 字节 | DPAPI 直接解出 32 字节，无派生 |
 | 对称解密 | AES-128-CBC，IV = 16 个空格 | AES-256-GCM，12 字节 nonce + 16 字节 auth tag |
-| 密文布局 | `"v10" + AES-128-CBC 密文` | `"v10" + 12B nonce + AES-256-GCM 密文 + 16B tag` |
-| 版本号 | PlistBuddy 读 `Info.plist` | 读 `resources\app\package.json`，兜底 `2.6.0` |
+| 失败行为 | 报「无法读取钥匙串」 | auth tag 校验失败即抛错，不静默给错数据 |
 
 两点实现说明：
 
 1. **DPAPI 通过系统 PowerShell 调用**（`CryptUnprotectData` 在 .NET 的 `ProtectedData` 里），解出的 masterKey 在进程内缓存，每个 DSH 进程只解一次，之后解凭据文件就是纯内存 AES；
-2. **GCM 校验是真实校验**——auth tag 对不上会直接抛错，不存在「解出一堆乱码继续跑」的中间态；AutoClaw2 升级换密钥方案时会在这一步显式失败而不是静默给错数据。
+2. **GCM 校验是真实校验**——AutoClaw2 升级换密钥方案时会在这一步显式失败，而不是静默给出错数据。
 
 ## 权限与隐私
 
@@ -200,11 +220,15 @@ DSH agent loop
 - **AutoClaw2 未运行也能聊天**：凭据是落盘的，插件不需要 AutoClaw2 进程活着；但模型快照不会更新、积分条会显示「缓存」。
 - **`context-profile.enc`、`maas-access-token.enc` 等其它加密文件本插件不读取**，只碰 `account-credentials.enc` 这一个文件。
 - **DPAPI 与 Windows 用户绑定**：换 Windows 账号（或以服务身份）运行 DSH 时解不开密钥，会显式报错。
+- **上游更新合并**：`git pull upstream main` 即可同步上游改进；若上游后续自己支持 Windows，凭证层可能冲突，届时以能跑的为准。
 
 ## 常见问题 FAQ
 
 **Q：和 zuig/dsh-autoclaw-bridge 比怎么选？**
 A：AutoClaw2 上选本插件。bridge 方案的 token 服务被 AutoClaw2 的进程族白名单拦截（403 `not_family_domain`），装上也拿不到 token；本插件不依赖那个服务。
+
+**Q：和上游 Lumi-dev-i/dsh-connect-autoclaw 怎么选？**
+A：macOS 用户直接用上游；Windows 用户用本仓库。两者的 provider 契约、模型目录、网关行为完全一致，凭证层按平台各走各的。
 
 **Q：会消耗我的 AutoClaw 会员/积分吗？**
 A：会。走的就是你账号自己的额度，和你在 AutoClaw2 里对话等价。积分条上的数字就是同一份钱包数据。
@@ -218,13 +242,13 @@ A：确认 DSH 和 AutoClaw2 是在**同一个 Windows 用户**下运行的。DP
 **Q：报 401 / 403 网关错误？**
 A：大概率是 token 过期且 AutoClaw2 未在线刷新，打开 AutoClaw2 让它续一次 token 再试；也可能是上游改了签名参数，用插件配置覆盖 `appId` / `appKey`。
 
-**Q：支持 macOS / Linux 吗？**
-A：macOS 逻辑保留自上游，理论上可用；Linux 未处理。本仓库的主战场是 Windows。
+**Q：为什么不把插件 id 也改成 DEEPCLAW？**
+A：DSH 用 package name 做装载契约，改名意味着所有已装用户必须卸载重装。DEEPCLAW 是项目名，`dsh-connect-autoclaw` 是插件 id——名字和 id 分离是刻意的。
 
 ## 开发与调试
 
 ```powershell
-git clone https://github.com/ShirakawaFM/dsh-connect-autoclaw.git
+git clone https://github.com/ShirakawaFM/DEEPCLAW.git dsh-connect-autoclaw
 cd dsh-connect-autoclaw
 node scripts/build.mjs          # src/ → lib/（纯拷贝，无打包）
 node --check lib\client.js      # 语法检查
@@ -242,7 +266,7 @@ node --input-type=module -e "import('./lib/credentials.js').then(m=>console.log(
 
 ## 致谢
 
-- [Lumi-dev-i/dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw)（MIT）：本仓库的上游。provider 架构、网关契约封装、SSE 翻译、积分状态条全部来自它，本仓库的工作是把凭证层移植到 Windows。
+- [Lumi-dev-i/dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw)（MIT）：本仓库的上游。provider 架构、网关契约封装、SSE 翻译、积分状态条全部来自它，DEEPCLAW 的工作是把凭证层移植到 Windows。
 - [zuig/dsh-autoclaw-bridge](https://github.com/zuig/dsh-autoclaw-bridge)：最早的 AutoClaw↔DSH 桥接尝试，本仓库 README 里关于 AutoClaw2 token 白名单的分析参考了它的踩坑。
 
 ## 许可证与免责声明
@@ -253,8 +277,10 @@ node --input-type=module -e "import('./lib/credentials.js').then(m=>console.log(
 
 ## English Summary
 
-**dsh-connect-autoclaw (Windows port)** plugs your locally signed-in AutoClaw2 (Zhipu GLM desktop agent) into DeepSeek Harness as a first-class LLM provider — streaming chat, tool calling, reasoning effort levels, and a credits badge next to the model picker.
+**DEEPCLAW** plugs your locally signed-in AutoClaw2 (Zhipu GLM desktop agent) into DeepSeek Harness as a first-class LLM provider — streaming chat, tool calling, reasoning effort levels, and a credits badge next to the model picker.
 
-The upstream project is macOS-only: it unlocks AutoClaw's encrypted credential file with the macOS keychain. This fork ports that layer to Windows — the 32-byte AES master key is DPAPI-unprotected from `Local State → os_crypt.encrypted_key`, and `account-credentials.enc` is decrypted with AES-256-GCM (`v10` prefix, 12-byte nonce, 16-byte tag). The token never leaves the DSH host process; the browser only sees a masked phone number and credit balance through a loopback-guarded status route.
+It is the **Windows port** of [Lumi-dev-i/dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw), which is macOS-only upstream. The credential layer is swapped: the 32-byte AES master key is DPAPI-unprotected from `Local State → os_crypt.encrypted_key`, and `account-credentials.enc` is decrypted with AES-256-GCM (`v10` prefix, 12-byte nonce, 16-byte tag) — replacing upstream's keychain + saltysalt PBKDF2 + AES-128-CBC scheme. The status route now also sends a platform-aware `X-Tm` header instead of a hardcoded `mac`.
+
+Everything else — gateway signing, SSE translation, model catalog, tool calling, the credits badge, plugin ids and routes — is line-for-line upstream v0.3.0. See [Differences from upstream](#与上游的差异) for the full change list.
 
 Requirements: Windows 10/11, AutoClaw2 installed and signed in, DeepSeek Harness 0.2.x. Install by cloning and adding the directory in DSH's plugin manager, then restart. MIT licensed; upstream copyright retained.
