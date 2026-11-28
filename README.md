@@ -1,185 +1,260 @@
-# dsh-connect-autoclaw
+<div align="center">
 
-[![CI](https://github.com/Lumi-dev-i/dsh-connect-autoclaw/actions/workflows/ci.yml/badge.svg)](https://github.com/Lumi-dev-i/dsh-connect-autoclaw/actions/workflows/ci.yml)
-[![Release](https://github.com/Lumi-dev-i/dsh-connect-autoclaw/actions/workflows/release.yml/badge.svg)](https://github.com/Lumi-dev-i/dsh-connect-autoclaw/releases)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+<img src="assets/banner.svg" alt="dsh-connect-autoclaw：把本机已登录的 AutoClaw2 接进 DeepSeek Harness 的模型下拉" width="100%" />
 
-把本机已登录的 **AutoClaw2**（智谱 GLM 桌面 Agent）变成 **DeepSeek Harness（DSH）** 里一个可在模型下拉中选择的 LLM provider，并附赠一枚「模型选择器左侧」的账户积分状态条。
+**把本机已登录的 AutoClaw2，变成 DeepSeek Harness 模型下拉里的一组模型。**
 
-复用 AutoClaw 自己的本机登录与模型网关：**不需要额外登录、不需要 API Key、token 不出宿主进程**。
+Windows 桌面端 · 零配置 · token 只在宿主进程解密 · 附积分状态条
 
-## 特性
+[![Version](https://img.shields.io/badge/version-0.3.0--win-5EEAD4?style=flat-square)](https://github.com/ShirakawaFM/dsh-connect-autoclaw/releases)
+[![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE)
+[![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D4?style=flat-square&logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+[![AutoClaw2](https://img.shields.io/badge/AutoClaw2-%E5%B7%B2%E7%99%BB%E5%BD%95-ffd66e?style=flat-square)](https://autoglm.aminer.cn/)
+[![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4D6BFE?style=flat-square)](https://github.com/deepseek-ai/deepseek-harness)
+[![Upstream](https://img.shields.io/badge/upstream-Lumi--dev--i-8b5cf6?style=flat-square)](https://github.com/Lumi-dev-i/dsh-connect-autoclaw)
+[![Stars](https://img.shields.io/github/stars/ShirakawaFM/dsh-connect-autoclaw?style=social&label=Stars)](https://github.com/ShirakawaFM/dsh-connect-autoclaw/stargazers)
 
-- **零配置 provider**：装上即用，模型下拉多出 AutoClaw 组（5 个模型，含 1M 上下文的 GLM-5.3-Flash）
-- **完整对话**：流式回复、推理档位（low/high/max）、工具调用、token 用量统计
-- **账户积分状态条**：只在选中 AutoClaw 时出现，点开浮层看账户 / 余额 / 到期 / 更新时间，支持手动刷新
-- **安全设计**：上游请求全部在宿主进程完成，浏览器只拿到脱敏后的 JSON；状态路由有回环校验
-- **零依赖**：纯 ESM，`lib/` 由 `src/` 直接拷贝，无打包步骤
+作者：**ShirakawaFM / 白川方明** · 上游：**Lumi-dev-i / miumiu**
 
-## 装好后的效果
+</div>
 
-模型下拉里多出一组 **AutoClaw**：
+> ⚠️ **非官方项目，与智谱（Z.ai / Zhipu）、DeepSeek、AutoClaw 没有任何隶属或背书关系。** 本插件复用你自己在 AutoClaw2 桌面端里的登录态去调用智谱官方网关，产生的用量计入你自己的账号额度。请遵守智谱的服务条款，不要转售或共享网关地址。
+>
+> **关于凭据，说清楚**：解密动作发生在 DSH 宿主进程里，密文是 AutoClaw2 自己落在 `%APPDATA%\Roaming\AutoClaw-official` 下的 `account-credentials.enc`。解出来的 access token **只在宿主进程内存中使用，不写日志、不写文件、不发给浏览器**；浏览器状态条拿到的只有打码后的手机号和积分数字。所有文件操作都在本机，没有任何上报。
+>
+> 解密依赖 Windows 当前用户的 DPAPI，所以只有登录同一个 Windows 账号的进程能读出 token——这恰好也是 AutoClaw2 自己保护凭据的边界。
+
+---
+
+## 目录
+
+- [项目简介](#项目简介)
+- [为什么不是 dsh-autoclaw-bridge](#为什么不是-dsh-autoclaw-bridge)
+- [功能特性](#功能特性)
+- [模型一览](#模型一览)
+- [安装](#安装)
+- [使用说明](#使用说明)
+- [工作原理](#工作原理)
+- [Windows 凭证层移植细节](#windows-凭证层移植细节)
+- [权限与隐私](#权限与隐私)
+- [兼容性与已知限制](#兼容性与已知限制)
+- [常见问题 FAQ](#常见问题-faq)
+- [开发与调试](#开发与调试)
+- [致谢](#致谢)
+- [许可证与免责声明](#许可证与免责声明)
+- [English Summary](#english-summary)
+
+---
+
+## 项目简介
+
+AutoClaw2（智谱 GLM 桌面 Agent）登录之后，本机其实已经有一个随时可用的模型网关：一个短期的 access token、一组带上下文窗口标注的模型目录、一条 OpenAI 兼容的 SSE 通道。对 DeepSeek Harness 的用户来说，缺的只是把它们翻译成 DSH 的 provider 契约。
+
+Lumi-dev-i 的 [dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw) 干的就是这件事：**直接读 AutoClaw2 落盘的加密凭据，解出 token，签名调网关**，做成模型下拉里的一组模型，再附赠一枚积分状态条。整个插件零运行时依赖，装上即用。
+
+但它原版只写了 macOS 的凭证层：用 `security` 命令读钥匙串、从 `~/Library/Application Support` 找账号目录、用 PlistBuddy 读版本号。Windows 上这三样一样都不存在，装上后第一步解密就会失败。
+
+本仓库把它移植到了 Windows。改动集中在 `src/credentials.js`（及其构建产物 `lib/credentials.js`），其余代码原样保留：
+
+- 账号目录从 `%APPDATA%\Roaming\AutoClaw-official\accounts\<账号 key>` 定位；
+- 解密密钥改为 Chromium OSCrypt 方案：`Local State` 里的 `os_crypt.encrypted_key`（`DPAPI` 前缀）交给 Windows DPAPI 解出 32 字节 masterKey；
+- 密文从 `v10` 前缀 + AES-128-CBC 改为 `v10` 前缀 + 12 字节 nonce + AES-256-GCM 密文 + 16 字节 auth tag；
+- 版本号从 PlistBuddy 改为读 `F:\GLM\AutoClaw2\resources\app\package.json`（找不到时退回 `2.6.0`）。
+
+在上面的链路上，我用真实网关验证过：凭证解出、对话流式返回、usage 统计齐活，宿主状态路由能拿到打码手机号和积分余额。
+
+## 为什么不是 dsh-autoclaw-bridge
+
+社区里另一个常见选择是 [zuig/dsh-autoclaw-bridge](https://github.com/zuig/dsh-autoclaw-bridge)，它起一个本地 bridge 进程，从 AutoClaw 的 `http://127.0.0.1:18432/get_token` 拿 token。这个方案在 AutoClaw2 上跑不通，原因写在它的 token 服务实现里：
+
+| | dsh-autoclaw-bridge | 本插件 |
+| --- | --- | --- |
+| 取 token 方式 | 调 AutoClaw 的 `/get_token` 本地服务 | 直接解密 AutoClaw2 落盘的凭据文件 |
+| AutoClaw2 的拦截 | token 服务校验调用进程族（netstat 反查 PID + 父进程链），只放行 Zwork / AutoClaw 家族进程，DSH 直接 `403 not_family_domain` | 不经过该服务，无此问题 |
+| 额外进程 | 需要常驻一个 bridge（占用 8457 端口） | 无，全部在 DSH 宿主进程内完成 |
+| 模型目录来源 | 插件内置写死 + 手动同步按钮 | 每次都读 AutoClaw2 自己刷新的 `remote-snapshot.json` |
+| token 轮换 | bridge 拿到的是短期 token，过期需重启 | 每次请求都重读凭据文件，AutoClaw 刷新后自动跟上 |
+
+一句话：AutoClaw2 把 `/get_token` 锁死给了自家进程，绕开它的合法方式就是别去要 token——用你自己账号已经落盘的那份。
+
+## 功能特性
+
+| 功能 | 说明 |
+| --- | --- |
+| **零配置 provider** | 装上即用，模型下拉多出 **AutoClaw** 分组，模型目录直读 AutoClaw2 自己刷新的快照 |
+| **完整对话** | OpenAI 兼容 SSE，流式回复、推理档位（low / high / max）、多模态输入、token 用量统计 |
+| **工具调用** | DSH 的工具协议与网关的 function calling 双向翻译，读文件、跑命令照常 |
+| **积分状态条** | 选中 AutoClaw 模型时出现在模型选择器左侧，点开浮层看账户 / 总积分 / 即将到期 / 更新时间，支持手动刷新 |
+| **门控省流量** | 状态条只在选中 AutoClaw 时出现且发起请求；切到其它 provider 立即消失且不再轮询 |
+| **网关契约封装** | `appId/appKey` 签名头、`X-*` 全套头部、system 指纹文案都由插件组装，无需手工配置 |
+| **跨平台凭证层** | macOS（钥匙串）与 Windows（DPAPI + AES-256-GCM）双实现，按平台自动选择 |
+| **零运行时依赖** | 纯 ESM，`lib/` 由 `src/` 直接拷贝，无打包步骤；DPAPI 借用系统自带的 Windows PowerShell |
+
+## 模型一览
+
+模型目录直读 AutoClaw2 的 `runtime/model-catalog/remote-snapshot.json`，快照缺失时退回内置兜底。以 2.6.0 客户端实测为例：
 
 | 模型 id | 显示名 | 上下文 | 最大输出 | 输入 | 推理档位 |
 |---|---|---|---|---|---|
-| `zai_glm-5.3-flash` | GLM-5.3-Flash | 1,048,576 | 131,072 | 文本+图片 | low / high / max |
 | `zai_auto` | Auto | 1,048,576 | 393,216 | 文本+图片 | low / high / max |
 | `zai_auto-fast` | Auto-Fast | 1,048,576 | 131,072 | 文本+图片 | low / high / max |
-| `zaicoding_glm-5.3` | GLM-5.3 | 307,200 | 307,200 | 文本 | low / high / max |
-| `zai_glm-5.3-flashx-legal` | GLM-5.3-FlashX-Legal | 204,800 | 131,072 | 文本+图片 | low / high / max |
+| `zai_glm-x-preview` | GLM-5.4 | 1,048,576 | 307,200 | 文本+图片 | low / high / max |
+| `zaicoding_glm-5.3` | GLM-5.3 | 1,048,576 | 307,200 | 文本 | low / high / max |
+| `zai_glm-5.3-flash` | GLM-5.3-Flash | 1,048,576 | 131,072 | 文本+图片 | low / high / max |
+| `zai_glm-5.3-flashx-legal` | GLM-5.3-FlashX-Legal | 307,200 | 131,072 | 文本+图片 | low / high / max |
 
-> `zaicoding_glm-5.3` 需要连续包月会员；日常用 `zai_glm-5.3-flash`（免费档）。
-
-### 账户 / 积分状态条
-
-选中 AutoClaw 模型时，模型选择器左侧出现一枚窄按钮：
-
-```
-[ 积分 11,938 • ▾ ]        ← 收起态，约 90px；小圆点 = 有积分即将到期
-```
-
-点开是浮层：
-
-```
-AutoClaw                      ⟳ 刷新
-账户        138****0000
-总积分      11,938（1.2w）
-即将到期    1,938 将于3天内到期
-更新于      04:31:07
-──────────────────────────────
-智谱奖励积分 · 到期作废后余额相应减少
-```
-
-- 门控直读会话的模型选择：切到其它 provider 立即消失，且**不发任何请求**
-- 注册在已有控件行内，不占额外高度
-- 每 2 分钟自动刷新（页签隐藏时暂停）；`⟳ 刷新` 立即重读
-- 任何失败安静降级（保留旧值并标「缓存」），绝不打扰输入区
+> 日常建议用 `zai_glm-5.3-flash`（免费额度档）。`zaicoding_glm-5.3` 及以上需要相应的会员套餐，用量计入你自己的账号。实际可用模型以 AutoClaw2 的快照为准，随客户端版本可能变化。
 
 ## 安装
 
-> ⚠️ 本插件**没有**发布到 npm registry。只从本仓库的
-> [Releases](https://github.com/Lumi-dev-i/dsh-connect-autoclaw/releases) 或本仓库源码安装；
-> `npm i dsh-connect-autoclaw` 装到的同名包与本项目无关。
+### 环境要求
 
-### 方式一：下载 Release 包（推荐）
+- **Windows 10 / 11**（macOS 请直接用上游 Lumi-dev-i 版本，或本仓库的 mac 分支逻辑也能跑）
+- 本机已安装 **AutoClaw2 且已登录**（存在 `%APPDATA%\Roaming\AutoClaw-official\accounts\<key>\account-credentials.enc`）
+- **DeepSeek Harness 0.2.x**（依赖 `@deepseek-ai/dsh-llm` 的 `LlmAdapter` 契约，DSH 自带）
+- Windows PowerShell 5.1（系统自带，仅用于调 DPAPI 解一次主密钥，结果在进程内缓存）
 
-从 [Releases](https://github.com/Lumi-dev-i/dsh-connect-autoclaw/releases) 下载 `dsh-connect-autoclaw-<version>.tgz`，然后：
+### 方式一：DSH 插件管理器（推荐）
 
-```bash
-cd ~/.dsh/profiles/desktop
-
-# 1. 解包到 profile 的 node_modules
-npm install --prefix . ~/Downloads/dsh-connect-autoclaw-0.3.0.tgz
-
-# 2. 确认 package.json 里：
-#    "dsh.profile.bundles": [..., "dsh-connect-autoclaw"]
-#    "dependencies": { "dsh-connect-autoclaw": "file:./node_modules/dsh-connect-autoclaw" }
-#    （npm install 会自动加 dependencies；bundles 数组需手动确认）
-
-# 3. 重启 DeepSeek Harness
-```
-
-### 方式二：从源码安装
-
-```bash
-git clone https://github.com/Lumi-dev-i/dsh-connect-autoclaw.git
+```powershell
+git clone https://github.com/ShirakawaFM/dsh-connect-autoclaw.git
 cd dsh-connect-autoclaw
-node scripts/build.mjs                     # src/ → lib/
-cp -R . ~/.dsh/profiles/desktop/node_modules/dsh-connect-autoclaw
+node scripts/build.mjs   # src/ → lib/；仓库里已包含构建产物，可跳过
 ```
 
-然后在 `~/.dsh/profiles/desktop/package.json` 里：
+然后打开 DSH 的 **设置 → 插件 → 添加插件**，选择克隆出来的目录并启用，按提示重启 DSH。
 
-- `dsh.profile.bundles` 数组追加 `"dsh-connect-autoclaw"`
-- `dependencies` 追加 `"dsh-connect-autoclaw": "file:./node_modules/dsh-connect-autoclaw"`
+### 方式二：手动放进 profile
 
-重启 DeepSeek Harness 生效。
-
-## 验收
-
-1. 模型下拉 → 出现 **AutoClaw** 组，含 5 个模型
-2. 选 `zai_glm-5.3-flash` 发一句话 → 流式回复正常
-3. 带工具的请求（读文件、跑命令）→ 工具调用正常
-4. 选中 AutoClaw 时模型选择器左侧出现积分状态条；切走再切回来，状态条消失又出现
-
-命令行自检（不依赖 GUI）：
-
-```bash
-cd ~/.dsh/profiles/desktop/node_modules/dsh-connect-autoclaw
-node scripts/verify.mjs            # 真实 LlmRuntime 对话
-node scripts/verify.mjs --tools    # 工具调用
+```powershell
+# 把整个目录放进（或链接到）profile 的 node_modules，
+# 并确认 profile 的 package.json 里：
+#   "dsh.profile.bundles": [..., "dsh-connect-autoclaw"]
+#   "dependencies": { "dsh-connect-autoclaw": "file:./node_modules/dsh-connect-autoclaw" }
+# 然后重启 DeepSeek Harness
 ```
 
-## 卸载
+### 验证
 
-```bash
-cd ~/.dsh/profiles/desktop
-# 1. package.json：从 dsh.profile.bundles 和 dependencies 删掉 dsh-connect-autoclaw
-# 2. rm -rf node_modules/dsh-connect-autoclaw
-# 3. 重启 DeepSeek Harness
-```
+装好后打开任意会话：
 
-## 配置
+1. 模型下拉出现 **AutoClaw** 分组和上面表格里的模型；
+2. 选 `zai_glm-5.3-flash` 发一句话 → 流式回复正常；
+3. 带工具的请求（读文件、跑命令）→ 工具调用正常；
+4. 选中 AutoClaw 时，输入区模型选择器左侧出现 `积分 xx,xxx ▾` 状态条，点开有账户浮层。
 
-可选配置写在 profile 的 `cordis.patch.yml` 对应条目下：
+## 使用说明
 
-| 键 | 默认 | 说明 |
-|---|---|---|
-| `baseUrl` | `https://autoglm-acceleration-api.zhipuai.cn/autoclaw-proxy/proxy/autoclaw` | 网关地址 |
-| `appId` / `appKey` | 内置默认值 | 网关签名参数，随客户端版本可能变化 |
-| `defaultModel` | `zai_glm-5.3-flash` | 默认模型 |
-| `models` | 读快照 | 覆盖模型目录 |
+- **推理档位**：在模型选择器上选 AutoClaw 模型后，会出现 `low / high / max` 三档，对应请求里的 `reasoning_effort`。
+- **图片输入**：`zai_auto`、`zai_auto-fast`、`zai_glm-5.3-flash` 等支持图片的模型可直接拖图进对话。
+- **积分状态条**：点 `积分 xx,xxx ▾` 展开浮层；`⟳ 刷新` 会带 `?refresh=1` 强制绕过宿主 60 秒快照缓存。每 2 分钟自动刷新，页签隐藏时暂停。
+- **多账号**：插件取「`account-credentials.enc` 修改时间最新」的账号目录，AutoClaw2 里切换登录后无需动插件。
 
-### 与 `dsh-autoclaw` 子代理预设的关系
-
-profile 里的 `preset-autoclaw` + `tool-autoclaw` 是**子代理预设**。本插件提供的是**模型 provider**，两者互补。装好本插件后，把 `tool-autoclaw` 的 `agentOptions` 指到新 provider：
-
-```yaml
-agentOptions:
-  provider: autoclaw
-  model: zai_glm-5.3-flash
-```
-
-## 安全与隐私
+## 工作原理
 
 ```
-浏览器 状态条
-  → GET /plugins/dsh-connect-autoclaw/status        （同源 cookie）
-  → 宿主 registerStatusRoute：Host + Origin 均须为本机回环
-  → StatusService.snapshot()：调上游 → 60s 缓存
+DSH agent loop
+  → ctx.llm.stream({ provider:"autoclaw", model:"zai_glm-5.3-flash" })
+  → AutoClawAdapter.stream()
+    1. 读 %APPDATA%\Roaming\AutoClaw-official\Local State → os_crypt.encrypted_key
+       DPAPI(CryptUnprotectData) → 32 字节 AES-256 masterKey（进程内缓存）
+    2. 读 account-credentials.enc
+       "v10" | 12B nonce | AES-256-GCM 密文 | 16B tag → accessToken / refreshToken
+    3. 读 runtime/model-catalog/remote-snapshot.json → 模型目录
+    4. 组装网关签名头（X-Auth-Sign = md5(appId & ts & appKey)）与契约 system 指纹
+    5. POST https://autoglm-acceleration-api.zhipuai.cn/autoclaw-proxy/proxy/autoclaw/chat/completions（SSE）
+    6. OpenAI SSE → DSH chunk 协议（text / reasoning / tool-call / usage / finish）
 ```
 
-- **access token 永不出宿主进程**：浏览器只拿到脱敏 JSON（手机号打码、无 token 字段）
-- 状态路由有回环守卫（Host/Origin 校验），非本机来源直接 403
-- 本插件不收集、不上传任何数据；所有网络请求都是对智谱官方域名的原生调用
+浏览器侧的状态条走另一条路：`GET /plugins/dsh-connect-autoclaw/status` → 宿主校验 Host 与 Origin 都是本机回环 → `StatusService` 带 access token 调 `agent-assetmgr` 积分接口 → 60 秒缓存 → 只把脱敏 JSON 还给浏览器。
 
-## 前置条件
+## Windows 凭证层移植细节
 
-- macOS + AutoClaw2 已安装并**已登录**（本机存在 AutoClaw 登录凭据）
-- DeepSeek Harness（DSH）`0.2.x`+（依赖 `@deepseek-ai/dsh-llm` 的 `LlmAdapter` 契约）
-- 钥匙串可访问（解锁状态）
+上游 `credentials.js` 的 macOS 逻辑与本仓库的 Windows 逻辑对照：
 
-## 开发
+| | macOS（上游） | Windows（本仓库） |
+| --- | --- | --- |
+| 账号目录 | `~/Library/Application Support/AutoClaw*/accounts` | `%APPDATA%\Roaming\AutoClaw-official\accounts` |
+| 主密钥来源 | 钥匙串 `security find-generic-password -s "AutoClaw Safe Storage"` | `Local State` → `os_crypt.encrypted_key` → DPAPI `CryptUnprotectData` |
+| 派生方式 | `pbkdf2Sync(password, "saltysalt", 1003, 16, "sha1")` | 直接使用 DPAPI 解出的 32 字节 key，无派生 |
+| 对称解密 | AES-128-CBC，IV = 16 个空格 | AES-256-GCM，12 字节 nonce + 16 字节 auth tag |
+| 密文布局 | `"v10" + AES-128-CBC 密文` | `"v10" + 12B nonce + AES-256-GCM 密文 + 16B tag` |
+| 版本号 | PlistBuddy 读 `Info.plist` | 读 `resources\app\package.json`，兜底 `2.6.0` |
 
-```bash
-git clone https://github.com/Lumi-dev-i/dsh-connect-autoclaw.git
+两点实现说明：
+
+1. **DPAPI 通过系统 PowerShell 调用**（`CryptUnprotectData` 在 .NET 的 `ProtectedData` 里），解出的 masterKey 在进程内缓存，每个 DSH 进程只解一次，之后解凭据文件就是纯内存 AES；
+2. **GCM 校验是真实校验**——auth tag 对不上会直接抛错，不存在「解出一堆乱码继续跑」的中间态；AutoClaw2 升级换密钥方案时会在这一步显式失败而不是静默给错数据。
+
+## 权限与隐私
+
+- **access token 不出宿主进程**：解密发生在 DSH 宿主进程内存里；不落盘、不写日志、不进配置。浏览器只拿到脱敏 JSON（手机号打码、无任何 token 字段）。
+- **状态路由有回环守卫**：`/plugins/dsh-connect-autoclaw/status` 校验 Host 与 Origin 必须是本机回环地址，非本机来源直接 403。
+- **网关只调官方域名**：`autoglm-acceleration-api.zhipuai.cn`，与 AutoClaw2 桌面端自己的出口一致；无任何第三方中转。
+- **本插件不收集、不上传任何数据**；账号目录、凭据、日志全部留在本机。
+
+## 兼容性与已知限制
+
+- **需要 AutoClaw2 保持登录**。token 随凭据文件轮换——插件每次请求都重读文件，AutoClaw2 自己刷新后无需任何操作；但如果你在 AutoClaw2 里退出登录，凭据文件被删，插件会报 `MISSING_CREDENTIAL`。
+- **网关 `appId/appKey` 是内置默认值**，随客户端版本可能变化；若某天签名失效，可在插件配置里用 `appId` / `appKey` 覆盖，不用改代码。
+- **AutoClaw2 未运行也能聊天**：凭据是落盘的，插件不需要 AutoClaw2 进程活着；但模型快照不会更新、积分条会显示「缓存」。
+- **`context-profile.enc`、`maas-access-token.enc` 等其它加密文件本插件不读取**，只碰 `account-credentials.enc` 这一个文件。
+- **DPAPI 与 Windows 用户绑定**：换 Windows 账号（或以服务身份）运行 DSH 时解不开密钥，会显式报错。
+
+## 常见问题 FAQ
+
+**Q：和 zuig/dsh-autoclaw-bridge 比怎么选？**
+A：AutoClaw2 上选本插件。bridge 方案的 token 服务被 AutoClaw2 的进程族白名单拦截（403 `not_family_domain`），装上也拿不到 token；本插件不依赖那个服务。
+
+**Q：会消耗我的 AutoClaw 会员/积分吗？**
+A：会。走的就是你账号自己的额度，和你在 AutoClaw2 里对话等价。积分条上的数字就是同一份钱包数据。
+
+**Q：模型下拉里没有 AutoClaw 分组？**
+A：确认插件在 DSH 插件页处于启用状态、DSH 已重启；再确认 AutoClaw2 至少登录过一次（存在 `account-credentials.enc`）。
+
+**Q：报 `DPAPI 解密钥失败`？**
+A：确认 DSH 和 AutoClaw2 是在**同一个 Windows 用户**下运行的。DPAPI 的密钥按用户隔离，换用户或以服务身份运行解不开。
+
+**Q：报 401 / 403 网关错误？**
+A：大概率是 token 过期且 AutoClaw2 未在线刷新，打开 AutoClaw2 让它续一次 token 再试；也可能是上游改了签名参数，用插件配置覆盖 `appId` / `appKey`。
+
+**Q：支持 macOS / Linux 吗？**
+A：macOS 逻辑保留自上游，理论上可用；Linux 未处理。本仓库的主战场是 Windows。
+
+## 开发与调试
+
+```powershell
+git clone https://github.com/ShirakawaFM/dsh-connect-autoclaw.git
 cd dsh-connect-autoclaw
 node scripts/build.mjs          # src/ → lib/（纯拷贝，无打包）
-node --check lib/client.js      # 语法检查
+node --check lib\client.js      # 语法检查
 ```
 
-```
-src/credentials.js   凭据定位与解密
-src/catalog.js       模型目录 → DSH 模型元数据
-src/gateway.js       网关客户端（签名头 + SSE + 错误归一）
-src/translate.js     DSH 请求 ⇄ OpenAI body，SSE ⇄ DSH chunk
-src/status.js        积分状态服务 + 回环校验 + 宿主路由
-src/client.js        前端：状态条 + 浮层（槽位注册）
-src/index.js         LlmAdapter + apply() 注册
-scripts/build.mjs    构建
-scripts/verify.mjs   真实 LlmRuntime 端到端自检
+模块契约（CI 里会跑）：`lib/index.js` 导出 `name = "dsh-connect-autoclaw"`、`inject = ["llm"]`、`apply(ctx, config)`；`lib/client.js` 是 `window.__ModuleLoader__.load(...)` 形态，`inject = ["slots"]`。
+
+单测凭证层（不进 DSH 也能跑）：
+
+```powershell
+node --input-type=module -e "import('./lib/credentials.js').then(m=>console.log(m.readAutoClawCredentials().accessToken.slice(0,20)))"
 ```
 
-## 许可
+会打印 token 前缀，验证解密链路是否健康；完整 token 不要粘贴到任何地方。
 
-[MIT](LICENSE)。本项目与智谱 / DeepSeek 无隶属关系，仅为个人工具；使用产生的账号风险自负。
+## 致谢
+
+- [Lumi-dev-i/dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw)（MIT）：本仓库的上游。provider 架构、网关契约封装、SSE 翻译、积分状态条全部来自它，本仓库的工作是把凭证层移植到 Windows。
+- [zuig/dsh-autoclaw-bridge](https://github.com/zuig/dsh-autoclaw-bridge)：最早的 AutoClaw↔DSH 桥接尝试，本仓库 README 里关于 AutoClaw2 token 白名单的分析参考了它的踩坑。
+
+## 许可证与免责声明
+
+[MIT](LICENSE)。上游版权（c）2026 miumiu（github.com/Lumi-dev-i）保留；Windows 移植部分同样以 MIT 提供。
+
+本插件与智谱（Z.ai / Zhipu）、DeepSeek、AutoClaw 无隶属或背书关系；AutoClaw2 的凭据文件格式与网关契约均无官方承诺，随客户端更新可能失效。使用产生的账号额度消耗与合规责任由使用者自负。
+
+## English Summary
+
+**dsh-connect-autoclaw (Windows port)** plugs your locally signed-in AutoClaw2 (Zhipu GLM desktop agent) into DeepSeek Harness as a first-class LLM provider — streaming chat, tool calling, reasoning effort levels, and a credits badge next to the model picker.
+
+The upstream project is macOS-only: it unlocks AutoClaw's encrypted credential file with the macOS keychain. This fork ports that layer to Windows — the 32-byte AES master key is DPAPI-unprotected from `Local State → os_crypt.encrypted_key`, and `account-credentials.enc` is decrypted with AES-256-GCM (`v10` prefix, 12-byte nonce, 16-byte tag). The token never leaves the DSH host process; the browser only sees a masked phone number and credit balance through a loopback-guarded status route.
+
+Requirements: Windows 10/11, AutoClaw2 installed and signed in, DeepSeek Harness 0.2.x. Install by cloning and adding the directory in DSH's plugin manager, then restart. MIT licensed; upstream copyright retained.

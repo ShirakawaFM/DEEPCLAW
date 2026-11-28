@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="260" viewBox="0 0 1200 260" role="img" aria-label="dsh-connect-autoclaw Windows 移植版：把本机已登录的 AutoClaw2 接进 DeepSeek Harness">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#111a2e"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4D6BFE"/>
+      <stop offset="0.5" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#5EEAD4"/>
+    </linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1c2942"/>
+      <stop offset="1" stop-color="#141f36"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="1196" height="256" rx="18" fill="url(#bg)" stroke="#243252" stroke-width="2"/>
+
+  <!-- 顶部渐变条 -->
+  <rect x="2" y="2" width="1196" height="6" rx="3" fill="url(#accent)"/>
+
+  <!-- 左侧：DSH → AutoClaw 链路图形 -->
+  <g transform="translate(70,96)">
+    <rect x="0" y="0" width="150" height="64" rx="12" fill="url(#chip)" stroke="#2c3d61"/>
+    <text x="75" y="28" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#dbe7ff">DeepSeek</text>
+    <text x="75" y="50" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#dbe7ff">Harness</text>
+
+    <line x1="158" y1="32" x2="232" y2="32" stroke="url(#accent)" stroke-width="3" stroke-dasharray="8 6"/>
+    <polygon points="232,32 220,26 220,38" fill="#5EEAD4"/>
+
+    <rect x="240" y="0" width="150" height="64" rx="12" fill="url(#chip)" stroke="#2c3d61"/>
+    <text x="315" y="28" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="17" font-weight="600" fill="#ffd66e">AutoClaw2</text>
+    <text x="315" y="50" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" fill="#8fa3c8">已登录 · 本机</text>
+
+    <line x1="398" y1="32" x2="472" y2="32" stroke="url(#accent)" stroke-width="3" stroke-dasharray="8 6"/>
+    <polygon points="472,32 460,26 460,38" fill="#5EEAD4"/>
+
+    <rect x="480" y="0" width="150" height="64" rx="12" fill="url(#chip)" stroke="#2c3d61"/>
+    <text x="555" y="28" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="15" font-weight="600" fill="#a5f3d0">GLM-5.3 系列</text>
+    <text x="555" y="50" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" fill="#8fa3c8">流式 · 工具调用</text>
+  </g>
+
+  <!-- 右侧标题区 -->
+  <g transform="translate(740,78)">
+    <text x="0" y="0" font-family="Segoe UI, sans-serif" font-size="34" font-weight="700" fill="#f4f8ff">dsh-connect-autoclaw</text>
+    <text x="2" y="40" font-family="Segoe UI, sans-serif" font-size="19" fill="#9fb4dd">Windows 移植版 · DPAPI 凭证层 · 零配置接入</text>
+
+    <g transform="translate(0,70)" font-family="Segoe UI, sans-serif" font-size="14">
+      <rect x="0" y="0" width="152" height="30" rx="15" fill="#1c2942" stroke="#2c3d61"/>
+      <text x="76" y="20" text-anchor="middle" fill="#5EEAD4">token 不出宿主</text>
+      <rect x="164" y="0" width="152" height="30" rx="15" fill="#1c2942" stroke="#2c3d61"/>
+      <text x="240" y="20" text-anchor="middle" fill="#22c55e">6 个 GLM 模型</text>
+      <rect x="328" y="0" width="168" height="30" rx="15" fill="#1c2942" stroke="#2c3d61"/>
+      <text x="412" y="20" text-anchor="middle" fill="#ffd66e">积分状态条</text>
+    </g>
+  </g>
+
+  <text x="598" y="238" text-anchor="middle" font-family="Segoe UI, sans-serif" font-size="13" fill="#5b6f96">DeepSeek Harness provider · fork of Lumi-dev-i/dsh-connect-autoclaw · MIT</text>
+</svg>

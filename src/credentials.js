@@ -1,22 +1,30 @@
 /**
- * AutoClaw 本机凭据读取与解密。
+ * AutoClaw 本机凭据读取与解密（跨平台：macOS + Windows）。
  *
- * 本机 AutoClaw 登录凭据按 Electron safeStorage 方案加密落盘；
- * 解密密钥存放在系统钥匙串（服务名见 KEYCHAIN_SERVICE）。
- * IV 固定为 16 个空格。
+ * macOS：Electron safeStorage 用 PBKDF2(saltysalt, 1003, sha1) 从钥匙串密码派生
+ *         AES-128-CBC key，IV 为 16 个空格，密文以 "v10" 开头。
+ * Windows：Electron safeStorage 走 Chromium OSCrypt —— Local State 里的
+ *         os_crypt.encrypted_key 经 DPAPI(CryptUnprotectData) 解出 32 字节
+ *         AES-256-GCM masterKey；密文 "v10" 后紧跟 12 字节 nonce + 密文 + 16 字节 tag。
+ *
+ * 无论哪种平台，access token 都只在宿主进程内解密，绝不出进程。
  */
 import { execFileSync } from "node:child_process";
 import { createDecipheriv, pbkdf2Sync } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, platform } from "node:os";
 import { join } from "node:path";
 
-const SUPPORT_DIR = join(homedir(), "Library", "Application Support");
 const KEYCHAIN_SERVICE = "AutoClaw Safe Storage";
 const PBKDF2_SALT = "saltysalt";
 const PBKDF2_ROUNDS = 1003;
 const KEY_LENGTH = 16;
 const IV = Buffer.alloc(16, 0x20);
+
+const IS_WIN = platform() === "win32";
+const SUPPORT_DIR = IS_WIN
+  ? join(process.env.APPDATA || join(homedir(), "AppData", "Roaming"))
+  : join(homedir(), "Library", "Application Support");
 
 /** 凭据目录候选：official / 无后缀（beta、canary 等）。 */
 function candidateRoots() {
@@ -36,7 +44,9 @@ function newestAccountDir() {
   const found = [];
   for (const root of candidateRoots()) {
     if (!existsSync(root)) continue;
-    for (const key of readdirSync(root)) {
+    let keys = [];
+    try { keys = readdirSync(root); } catch { continue; }
+    for (const key of keys) {
       const dir = join(root, key);
       const credentials = join(dir, "account-credentials.enc");
       try {
@@ -53,9 +63,54 @@ function newestAccountDir() {
 }
 
 let cachedKey;
-/** 从 keychain 读 safeStorage 密码并派生 AES key。 */
+
+/** Windows：从 Local State 取 DPAPI 保护的 OSCrypt 主密钥。 */
+function windowsMasterKey() {
+  const localStatePath = join(SUPPORT_DIR, "AutoClaw-official", "Local State");
+  let encryptedKey;
+  try {
+    const localState = JSON.parse(readFileSync(localStatePath, "utf8"));
+    encryptedKey = localState?.os_crypt?.encrypted_key;
+    if (typeof encryptedKey !== "string" || encryptedKey.length === 0) {
+      throw new Error("Local State 缺少 os_crypt.encrypted_key");
+    }
+  } catch (error) {
+    throw new Error(`无法读取 AutoClaw OSCrypt 密钥：${error.message}`);
+  }
+
+  // 去掉 "DPAPI" 前缀后 base64 解码，交给 DPAPI 解出 masterKey。
+  const raw = Buffer.from(encryptedKey, "base64");
+  const payload = raw.subarray(5).toString("base64");
+  const ps = `
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Security
+$b64 = '${payload}'
+$blob = [System.Convert]::FromBase64String($b64)
+$plain = [System.Security.Cryptography.ProtectedData]::Unprotect($blob, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)
+[System.Console]::Write([System.Convert]::ToBase64String($plain))
+`;
+  let b64;
+  try {
+    b64 = execFileSync("powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", ps],
+      { encoding: "utf8", timeout: 15000, windowsHide: true });
+  } catch (error) {
+    throw new Error(`DPAPI 解密钥失败：${error.message}`);
+  }
+  const key = Buffer.from(b64.trim(), "base64");
+  if (key.length !== 32) {
+    throw new Error(`OSCrypt 主密钥长度异常：${key.length}（期望 32）`);
+  }
+  return key;
+}
+
+/** 取 safeStorage 主密钥（平台分支，进程内缓存）。 */
 function safeStorageKey() {
   if (cachedKey !== undefined) return cachedKey;
+  if (IS_WIN) {
+    cachedKey = windowsMasterKey();
+    return cachedKey;
+  }
   let password;
   try {
     password = execFileSync(
@@ -81,8 +136,19 @@ function decryptFile(path) {
   if (raw.subarray(0, 3).toString("latin1") !== "v10") {
     return JSON.parse(raw.toString("utf8"));
   }
+  const body = raw.subarray(3);
+  if (IS_WIN) {
+    // v10 = 12 字节 nonce | 密文 | 16 字节 GCM tag
+    const nonce = body.subarray(0, 12);
+    const tag = body.subarray(body.length - 16);
+    const ciphertext = body.subarray(12, body.length - 16);
+    const decipher = createDecipheriv("aes-256-gcm", safeStorageKey(), nonce);
+    decipher.setAuthTag(tag);
+    const plain = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    return JSON.parse(plain.toString("utf8"));
+  }
   const decipher = createDecipheriv("aes-128-cbc", safeStorageKey(), IV);
-  const plain = Buffer.concat([decipher.update(raw.subarray(3)), decipher.final()]);
+  const plain = Buffer.concat([decipher.update(body), decipher.final()]);
   return JSON.parse(plain.toString("utf8"));
 }
 
@@ -131,6 +197,15 @@ export function readModelSnapshot(accountDir) {
 
 /** 读 app 版本，用于 X-Version 头。 */
 export function readAppVersion() {
+  if (IS_WIN) {
+    try {
+      const pkg = JSON.parse(readFileSync("F:\\GLM\\AutoClaw2\\resources\\app\\package.json", "utf8"));
+      if (typeof pkg.version === "string" && pkg.version.length > 0) return pkg.version;
+    } catch {
+      /* 退回默认版本号 */
+    }
+    return "2.6.0";
+  }
   const plist = "/Applications/AutoClaw2.app/Contents/Info.plist";
   try {
     const out = execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", plist], {
