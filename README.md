@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="assets/banner.svg" alt="DEEPCLAW：把本机已登录的 AutoClaw2 接进 DeepSeek Harness 的模型下拉" width="100%" />
+<img src=".github/media/cover.svg" width="100%" alt="DEEPCLAW · Windows / Models / Interface" />
 
-**DEEPCLAW —— 把本机已登录的 AutoClaw2，变成 DeepSeek Harness 模型下拉里的一组模型。**
+**面向 Windows 的 DeepSeek Harness 模型选择器扩展，移植自 dsh-connect-autoclaw。**
 
-[dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw) 的 Windows 移植版 · 零配置 · token 只在宿主进程解密 · 附积分状态条
+[项目简介](#项目简介)　 · 　[与上游的差异](#与上游的差异)　 · 　[权限与隐私](#权限与隐私)
+
+[dsh-connect-autoclaw](https://github.com/Lumi-dev-i/dsh-connect-autoclaw) （上游） · 零配置 · token 只在宿主进程解密 · 附积分状态条
 
 [![Version](https://img.shields.io/badge/version-0.3.0--win.2-5EEAD4?style=flat-square)](https://github.com/ShirakawaFM/DEEPCLAW/releases)
 [![License](https://img.shields.io/badge/license-MIT-22c55e?style=flat-square)](LICENSE)
@@ -284,3 +286,5 @@ It is the **Windows port** of [Lumi-dev-i/dsh-connect-autoclaw](https://github.c
 Everything else — gateway signing, SSE translation, model catalog, tool calling, the credits badge, plugin ids and routes — is line-for-line upstream v0.3.0. See [Differences from upstream](#与上游的差异) for the full change list.
 
 Requirements: Windows 10/11, AutoClaw2 installed and signed in, DeepSeek Harness 0.2.x. Install by cloning and adding the directory in DSH's plugin manager, then restart. MIT licensed; upstream copyright retained.
+
+<img src=".github/media/signature.svg" width="100%" alt="ShirakawaFM" />
